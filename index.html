@@ -204,6 +204,13 @@ table.upd tr.done td:first-child::after{content:' ●';color:#e8a31a;font-size:9
 .memo{position:relative;padding:14px 9px 9px;font-size:12px;line-height:1.55;box-shadow:2px 3px 0 rgba(0,0,0,.18);transform:rotate(var(--rot,0deg));word-break:break-all;min-height:90px}
 .memo .by{display:block;font-weight:normal;font-size:11px;margin-top:6px;color:#666}
 .memo .stk{position:absolute;right:5px;top:3px}
+.memo .mdel{position:absolute;right:-6px;bottom:-6px;min-width:22px;height:22px;padding:0 6px;border:1px solid #c0392b;background:#fff;color:#c0392b;font:inherit;font-size:11px;border-radius:11px;cursor:pointer}
+.memo .mdel.arm{background:#c0392b;color:#fff}
+.gb-note{font-size:11.5px;color:var(--sub);padding:6px 2px}
+.gb-staff{margin-top:10px;text-align:right;font-size:11px;color:#aaa;display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}
+.gb-staff a{cursor:pointer;color:#aaa;text-decoration:underline}
+.gb-staff .inp{width:130px}
+#gbCodeMsg{color:#c0392b}
 .memo .pin{position:absolute;left:50%;top:-5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#e8452c;border:2px solid #fff}
 .memo .tagS{display:inline-block;font-size:10px;background:var(--org);color:#fff;padding:0 4px;margin-bottom:3px}
 
@@ -1817,6 +1824,8 @@ const RUN_EPS = [
 ];
 
 /* 방명록 — 운영진 메모 3개 (G-1 ~ G-3) */
+/* 공유 방명록 주소 (구글 Apps Script 웹 앱 URL). 비워 두면 각자 기기에만 저장돼요 */
+const GB_API = '';
 const STAFF = [
   { name: '규이', text: '노들섬에서 돗자리를 펴고 누워 하늘을 바라볼 때의 여유로움' },
   { name: '이즈', text: '좋아하는 것들로 하루를 가득 채우는' },
@@ -1833,10 +1842,7 @@ const CAFE = {"room": {"label": "아미룸", "prefix": "S-RM", "items": [{"gen":
 
 /* 엔딩 크레딧 (C-01 ~ C-04) */
 const CREDITS = [
-  { role: '기획', name: '' },
-  { role: '디자인', name: '' },
-  { role: '개발', name: '' },
-  { role: '에디터', name: '' }
+  { role: '만든 사람', name: '규이 · 이즈 · 엑스' }
 ];
 
 /* 휴지통 이스터에그 (T-01, 선택) */
@@ -2068,7 +2074,11 @@ function toast(html) { const t = document.createElement('div'); t.className = 't
 const IV_KEYS = IV_YEARS.map(y => 'iv-' + y).concat('iv-ed');
 const IV_NEED = 5;   /* INTERVIEW 조각: 폴더 5개만 열면 OK */
 const ivN = () => Math.min(IV_NEED, countSeen(IV_KEYS));
-const PH_KEYS = ALBUMS.map(a => 'ph-' + a.key);
+/* PHOTO: 앨범마다 공식 탭과 진의 위버스 탭을 모두 봐야 그 앨범을 본 것 */
+const phKeys = a => [a.items.some(p => p.src !== 'W') ? 'ph-' + a.key : null, a.items.some(p => p.src === 'W') ? 'phw-' + a.key : null].filter(Boolean);
+const PH_KEYS = ALBUMS.flatMap(phKeys);
+const phDone = a => phKeys(a).every(k => S.seen[k]);
+const phN = () => ALBUMS.filter(phDone).length;
 const RUN_KEYS = RUN.map((_, i) => 'run-' + i);
 const countSeen = keys => keys.filter(k => S.seen[k]).length;
 function markSeen(k) {
@@ -2169,9 +2179,9 @@ function renderView() {
 /* ---------- 홈 ---------- */
 const FILES = [
   { id: 'interview', icon: 'folderY', name: 'INTERVIEW', desc: `2013년부터 2026년까지 진의 인터뷰 ${Object.values(INTERVIEWS).flat().length}건을 연도별로 모았어요. 운영진 3명의 에디터 노트도 함께 확인해보세요.`, prog: () => `열어 본 폴더 ${ivN()}/${IV_NEED}`, q: 0 },
-  { id: 'photo', icon: 'folderP', name: 'PHOTO', desc: 'The Astronaut부터 Echo까지 달려온 이야기를 확인해보세요. 솔로 활동 아카이브.', prog: () => `본 앨범 ${countSeen(PH_KEYS)}/${PH_KEYS.length}`, q: 1 },
+  { id: 'photo', icon: 'folderP', name: 'PHOTO', desc: 'The Astronaut부터 Echo까지 달려온 이야기를 확인해보세요. 솔로 활동 아카이브.', prog: () => `본 앨범 ${phN()}/${ALBUMS.length}`, q: 1 },
   { id: 'secret', icon: 'lock', name: '???', desc: '잠겨 있는 파일이에요. 모든 파일을 확인하고 미니게임을 클리어하면 열려요.', prog: () => S.opened ? '열림' : allClues() ? '비밀번호 입력 대기' : `잠김 · 조각 ${S.clues.filter(Boolean).length}/5` },
-  { id: 'guest', icon: 'note', name: '방명록', desc: '"당신에게 행복이란 무엇인가요?" 메모지에 자유롭게 남겨 주세요. 진에게 쓰는 편지도 좋아요.', prog: () => `메모 ${S.memos.length + STAFF.length}장`, q: 3 },
+  { id: 'guest', icon: 'note', name: '방명록', desc: '"당신에게 행복이란 무엇인가요?" 메모지에 자유롭게 남겨 주세요. 진에게 쓰는 편지도 좋아요.', prog: () => `메모 ${(gbShared() && gbList ? gbList.length : S.memos.length) + STAFF.length}장`, q: 3 },
   { id: 'game', icon: 'pad', name: '미니게임', desc: '「구름과 떠나는 여행」 흘러가는 구름을 밟고 하늘 끝 노란 행성까지 올라가요.', prog: () => S.clues[4] ? '클리어' : '도전 전', q: 4 },
   { id: 'run', icon: 'puzzle', name: '런석진 아카이브', desc: '런석진 투어 공연 20회. 사진 조각을 누르면 그날의 사진과 엔딩 멘트가 열려요.', prog: () => `맞춘 조각 ${countSeen(RUN_KEYS)}/${RUN_KEYS.length}`, q: 2 }
 ];
@@ -2327,7 +2337,7 @@ function drawRoom() {
 /* ---------- 방명록 data ---------- */
 const COLORS = ['#fff59d', '#ffd1e1', '#c8f1ff', '#d4f7c5', '#e9d6ff'];
 function addMemo(t) { S.memos.push({ name: S.nick, text: t, date: now(), color: COLORS[typeof gbCol === 'number' ? gbCol : 0], sticker: (typeof STICKERS !== 'undefined' ? STICKERS[gbStk] : '★') }); save(); sfx.click(); giveClue(3); }
-const allMemos = () => S.memos.slice().reverse().concat(STAFF.filter(m => !blank(m.text)).map(m => ({ name: m.name || '운영진', text: m.text, date: '' })));
+const allMemos = () => gbMemos().concat(STAFF.filter(m => !blank(m.text)).map(m => ({ name: m.name || '운영진', text: m.text, date: '' })));
 
 /* ---------- 인터뷰 ---------- */
 function vInterview(v) {
@@ -2361,11 +2371,11 @@ const postHtml = (p, cls = 'pp') => `<div class="${cls}"><div class="pph"><span 
 let phTab = 'off';
 function vPhoto(v) {
   if (!sub) sub = ALBUMS[0].key;
-  markSeen('ph-' + sub);
   const al = ALBUMS.find(a => a.key === sub) || ALBUMS[0];
   const off = al.items.filter(p => p.src !== 'W'), wv = al.items.filter(p => p.src === 'W');
   if (phTab === 'off' && !off.length) phTab = 'w';
   if (phTab === 'w' && !wv.length) phTab = 'off';
+  markSeen((phTab === 'w' ? 'phw-' : 'ph-') + sub);
   const posts = off.filter(p => p.imgs.length), nImg = posts.reduce((a, p) => a + p.imgs.length, 0);
   if (!pick || !posts.some(p => p.imgs.some(im => im.code === pick))) pick = posts.length ? posts[0].imgs[0].code : null;
   const curP = posts.find(p => p.imgs.some(im => im.code === pick)), cur = curP && curP.imgs.find(im => im.code === pick);
@@ -2374,8 +2384,8 @@ function vPhoto(v) {
     <div class="pgrid3">${posts.map(p => `<button class="pcell3${p === curP ? ' on' : ''}" type="button" data-c="${p.imgs[0].code}"><span class="pc">${imgFb(p.imgs[0].code, p.imgs[0].fb)}${p.imgs.length > 1 ? `<b class="pn">${p.imgs.length}장</b>` : ''}</span><span class="pl">${esc(p.date)}</span><span class="pt">${esc(pTitle(p))}</span></button>`).join('')}</div>` : `<div class="hint">공식 사진이 아직 없어요.</div>`;
   const wvHtml = `<div class="feed">${wv.slice().reverse().map(p => `<article class="fpost"><div class="fh2"><span class="srcb w">진의 위버스</span><span class="d">${esc(p.date)}</span></div>${cleanTx(p.text) ? `<p>${esc(cleanTx(p.text))}</p>` : ''}${p.imgs.length ? `<div class="fimgs n${Math.min(p.imgs.length, 3)}">${p.imgs.map(im => `<div class="fi">${imgFb(im.code, im.fb)}</div>`).join('')}</div>` : ''}</article>`).join('')}</div>
     <a class="golink" href="https://weverse.io/bts/profile/f318181afb0844f10e5e6b8b4251c684" target="_blank" rel="noopener">위버스에서 진의 글 보기 ↗</a>`;
-  v.innerHTML = `<div class="fold"><div class="ftree"><div class="fh">솔로 활동</div>${ALBUMS.map(a => `<a data-s="${a.key}" class="${sub === a.key ? 'on' : ''}">${esc(a.name)}${S.seen['ph-' + a.key] ? '<span class="ck">●</span>' : ''}</a>`).join('')}</div>
-    <div><div class="prog">본 앨범 <b>${countSeen(PH_KEYS)}/${PH_KEYS.length}</b> · 모든 앨범을 보면 행복 조각 「A」를 찾아요.</div>
+  v.innerHTML = `<div class="fold"><div class="ftree"><div class="fh">솔로 활동</div>${ALBUMS.map(a => `<a data-s="${a.key}" class="${sub === a.key ? 'on' : ''}">${esc(a.name)}${phDone(a) ? '<span class="ck">●</span>' : phKeys(a).some(k => S.seen[k]) ? '<span class="ck" style="opacity:.45">●</span>' : ''}</a>`).join('')}</div>
+    <div><div class="prog">본 앨범 <b>${phN()}/${ALBUMS.length}</b> · 앨범마다 공식 사진과 진의 위버스를 모두 보면 행복 조각 「A」를 찾아요.</div>
     <div class="sec-h">${esc(al.name)}</div>
     <div class="phtabs"><a data-t="off" class="${phTab === 'off' ? 'on' : ''}">공식 <small>게시물 ${posts.length}개 · ${nImg}장</small></a><a data-t="w" class="${phTab === 'w' ? 'on' : ''}">진의 위버스 <small>${wv.length}개</small></a></div>
     ${phTab === 'off' ? offHtml : wvHtml}
@@ -2443,20 +2453,68 @@ function vRun(v) {
 /* ---------- 방명록 ---------- */
 const STICKERS = ['★', '♥', '✿', '☺', '♪'];
 let gbCol = 0, gbStk = 0;
+/* 공유 방명록: GB_API(구글 Apps Script 주소)가 있으면 모두의 메모를 불러오고, 없으면 이 기기에만 저장 */
+let gbList = null, gbLoading = false, gbErr = '', gbStaff = '', gbArm = '';
+const gbShared = () => typeof GB_API === 'string' && /^https:\/\//.test(GB_API);
+function gbFetch() {
+  if (!gbShared() || gbLoading) return Promise.resolve();
+  gbLoading = true;
+  return fetch(GB_API).then(r => r.json()).then(d => { if (d && d.ok) { gbList = d.memos || []; gbErr = ''; } else gbErr = 'x'; })
+    .catch(() => { gbErr = 'x'; }).finally(() => { gbLoading = false; });
+}
+const gbPost = o => fetch(GB_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(o) }).then(r => r.json());
+const gbMemos = () => gbShared() ? (gbList || []) : S.memos.slice().reverse();
 function vGuest(v) {
-  const staff = STAFF.map((m, i) => `<div class="memo staff" style="background:${COLORS[(i + 2) % COLORS.length]};--rot:${i - 1}deg"><i class="pin"></i><span class="tagS">운영진</span>
-      ${blank(m.text) ? `<span class="phin">[G-${i + 1}] 운영진 메모</span>` : esc(m.text)}<b class="by">— ${txt(m.name, `G-${i + 1} 이름`, '이름')}</b></div>`);
-  const mine = S.memos.slice().reverse().map((m, i) => `<div class="memo" style="background:${m.color};--rot:${((i * 37) % 7) - 3}deg"><span class="stk">${esc(m.sticker || '★')}</span>${esc(m.text)}<b class="by">— ${esc(m.name)}</b></div>`);
   v.innerHTML = `<div class="sec-h">방명록 <small>메모지에 마음을 남겨 주세요</small></div>
     <div class="gb-form"><div class="gq ttl">당신에게 행복이란 무엇인가요?</div>
       <textarea id="gbText" maxlength="80" placeholder="${esc(S.nick)} 님, 진에게 쓰는 편지도 좋아요 (80자)"></textarea>
       <div class="row">메모지 ${COLORS.map((c, i) => `<button type="button" class="sw${i === gbCol ? ' on' : ''}" data-c="${i}" style="background:${c}" aria-label="메모지 색 ${i + 1}"></button>`).join('')}
         <span style="margin-left:8px">스티커</span> ${STICKERS.map((s, i) => `<button type="button" class="st${i === gbStk ? ' on' : ''}" data-s="${i}">${s}</button>`).join('')}
         <button class="cbtn org" id="gbGo" type="button" style="margin-left:auto">메모 붙이기</button></div></div>
-    <div class="board">${staff.concat(mine).join('')}</div>`;
-  v.querySelectorAll('.sw').forEach(x => x.onclick = () => { gbCol = +x.dataset.c; vGuest(v); });
-  v.querySelectorAll('.st').forEach(x => x.onclick = () => { gbStk = +x.dataset.s; vGuest(v); });
-  $('#gbGo').onclick = () => { const t = $('#gbText').value.trim(); if (!t) { $('#gbText').focus(); return; } addMemo(t); vGuest(v); };
+    <div id="gbBoard"></div>
+    ${gbShared() ? `<div class="gb-staff"><a id="gbStaffBtn">${gbStaff ? '운영진 모드 끄기' : '운영진'}</a><span id="gbStaffBox"></span></div>` : ''}`;
+  const board = () => {
+    const el = v.querySelector('#gbBoard'); if (!el) return;
+    const staff = STAFF.map((m, i) => `<div class="memo staff" style="background:${COLORS[(i + 2) % COLORS.length]};--rot:${i - 1}deg"><i class="pin"></i><span class="tagS">운영진</span>
+      ${blank(m.text) ? `<span class="phin">[G-${i + 1}] 운영진 메모</span>` : esc(m.text)}<b class="by">— ${txt(m.name, `G-${i + 1} 이름`, '이름')}</b></div>`);
+    const list = gbMemos();
+    const mine = list.map((m, i) => `<div class="memo" style="background:${COLORS.includes(m.color) ? m.color : COLORS[0]};--rot:${((i * 37) % 7) - 3}deg"><span class="stk">${esc(m.sticker || '★')}</span>${esc(m.text)}<b class="by">— ${esc(m.name)}</b>${gbStaff && m.id ? `<button type="button" class="mdel${gbArm === m.id ? ' arm' : ''}" data-id="${esc(m.id)}">${gbArm === m.id ? '삭제할까요?' : '×'}</button>` : ''}</div>`);
+    const note = gbShared() && gbList === null ? `<div class="gb-note">${gbErr ? '방명록을 불러오지 못했어요. 잠시 후 다시 열어 주세요.' : '메모를 불러오는 중…'}</div>` : '';
+    el.innerHTML = `${note}<div class="board">${staff.concat(mine).join('')}</div>`;
+    el.querySelectorAll('.mdel').forEach(x => x.onclick = () => {
+      const id = x.dataset.id;
+      if (gbArm !== id) { gbArm = id; board(); return; }
+      x.disabled = true; x.textContent = '지우는 중…';
+      gbPost({ a: 'del', id, code: gbStaff }).then(d => { gbArm = ''; if (d && d.ok) { gbList = d.memos; toast('<span>메모를 지웠어요</span>'); } else { gbStaff = ''; toast('<span>운영진 코드가 맞지 않아요</span>'); vGuest(v); return; } board(); })
+        .catch(() => { gbArm = ''; toast('<span>지우지 못했어요. 다시 시도해 주세요</span>'); board(); });
+    });
+  };
+  board();
+  if (gbShared()) gbFetch().then(() => { if (cur === 'guest') board(); });
+  /* 색·스티커를 바꿔도 쓰던 글은 그대로 */
+  v.querySelectorAll('.sw').forEach(x => x.onclick = () => { sfx.click(); gbCol = +x.dataset.c; v.querySelectorAll('.sw').forEach(y => y.classList.toggle('on', y === x)); });
+  v.querySelectorAll('.st').forEach(x => x.onclick = () => { sfx.click(); gbStk = +x.dataset.s; v.querySelectorAll('.st').forEach(y => y.classList.toggle('on', y === x)); });
+  const gbBtn = $('#gbGo');
+  gbBtn.onclick = () => {
+    const ta = $('#gbText'), t = ta.value.trim(); if (!t) { ta.focus(); return; }
+    if (!gbShared()) { addMemo(t); ta.value = ''; board(); return; }
+    gbBtn.disabled = true; gbBtn.textContent = '붙이는 중…';
+    gbPost({ a: 'add', name: S.nick, text: t, color: COLORS[gbCol], sticker: STICKERS[gbStk] })
+      .then(d => { if (!d || !d.ok) throw 0; gbList = d.memos; addMemo(t); ta.value = ''; board(); })
+      .catch(() => toast('<span>메모를 붙이지 못했어요. 쓴 글은 그대로 있으니 다시 눌러 주세요</span>'))
+      .finally(() => { gbBtn.disabled = false; gbBtn.textContent = '메모 붙이기'; });
+  };
+  const sb = $('#gbStaffBtn');
+  if (sb) sb.onclick = () => {
+    if (gbStaff) { gbStaff = ''; gbArm = ''; vGuest(v); return; }
+    const box = $('#gbStaffBox');
+    box.innerHTML = `<input class="inp" id="gbCode" type="password" maxlength="40" placeholder="운영진 코드" autocomplete="off"><button class="cbtn" id="gbCodeGo" type="button">확인</button><span id="gbCodeMsg"></span>`;
+    const inp = $('#gbCode'); inp.focus();
+    const chk = () => { const c = inp.value.trim(); if (!c) return; $('#gbCodeMsg').textContent = '확인 중…';
+      gbPost({ a: 'check', code: c }).then(d => { if (d && d.ok) { gbStaff = c; vGuest(v); toast('<span>운영진 모드: 메모의 × 를 두 번 누르면 지워져요</span>'); } else $('#gbCodeMsg').textContent = '코드가 달라요'; })
+        .catch(() => { $('#gbCodeMsg').textContent = '확인하지 못했어요'; }); };
+    $('#gbCodeGo').onclick = chk; onEnter(inp, chk);
+  };
 }
 
 /* ---------- 미니게임 ---------- */
